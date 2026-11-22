@@ -3,6 +3,8 @@ import app from "../src/app";
 import { connectDatabase } from "../src/config/db";
 import { migratePartyGstIndex } from "../src/scripts/migratePartyGstIndex";
 import { migrateSparePartPayments } from "../src/scripts/migrateSparePayments";
+import { migrateTransactionBillIndex } from "../src/scripts/migrateTransactionBillIndex";
+import { migrateTransactionVehicles } from "../src/scripts/migrateTransactionVehicles";
 
 type GlobalReady = typeof globalThis & {
   __roadledgerReady?: Promise<void>;
@@ -17,6 +19,8 @@ async function ensureReady() {
       try {
         await migratePartyGstIndex();
         await migrateSparePartPayments();
+        await migrateTransactionVehicles();
+        await migrateTransactionBillIndex();
       } catch (error) {
         console.error("Migration warning:", error);
       }

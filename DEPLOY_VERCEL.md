@@ -55,7 +55,7 @@ npm install
 | --- | --- |
 | `MONGODB_URI` | your Atlas URI |
 | `JWT_SECRET` | long random secret |
-| `JWT_EXPIRES_IN` | `7d` |
+| `JWT_EXPIRES_IN` | `1d` |
 | `FRONTEND_ORIGIN` | temporarily `http://localhost:3000` (update after frontend deploy) |
 | `COOKIE_NAME` | `roadledger_token` |
 | `BCRYPT_SALT_ROUNDS` | `12` |

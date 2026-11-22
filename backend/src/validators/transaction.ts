@@ -1,7 +1,17 @@
 import { z } from "zod";
 import { COMPANIES } from "../models/Party";
 import { PAYMENT_MODES, PAYMENT_STATUSES } from "../models/Transaction";
-import { objectIdSchema, optionalRupeeAmountSchema, rupeeAmountSchema } from "./common";
+import { objectIdSchema, rupeeAmountSchema } from "./common";
+
+export const optionalBillNumberSchema = z
+  .union([z.string(), z.undefined(), z.null()])
+  .transform((value) => (value ?? "").toString().trim())
+  .refine((value) => value.length <= 40, "Bill number must be at most 40 characters");
+
+export const optionalPlaceSchema = z
+  .union([z.string(), z.undefined(), z.null()])
+  .transform((value) => (value ?? "").toString().trim())
+  .refine((value) => value.length <= 120, "Place must be at most 120 characters");
 
 export const paymentInputSchema = z.object({
   amount: rupeeAmountSchema,
@@ -11,17 +21,25 @@ export const paymentInputSchema = z.object({
 
 export const createTransactionSchema = z
   .object({
-    vehicleId: objectIdSchema,
+    vehicleIds: z.array(objectIdSchema).min(1).optional(),
+    vehicleId: objectIdSchema.optional(),
     partyId: objectIdSchema,
     fromDate: z.coerce.date(),
     toDate: z.coerce.date(),
-    billNumber: z.string().trim().min(1).max(40),
+    billNumber: optionalBillNumberSchema.optional().default(""),
+    place: optionalPlaceSchema.optional().default(""),
     billAmount: rupeeAmountSchema,
-    paymentReceivedDate: z.coerce.date().optional(),
-    paymentReceivedAmount: optionalRupeeAmountSchema.optional().default(0),
-    paymentMode: z.enum(PAYMENT_MODES).optional(),
   })
   .superRefine((data, ctx) => {
+    const hasVehicles =
+      (data.vehicleIds?.length ?? 0) > 0 || Boolean(data.vehicleId);
+    if (!hasVehicles) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["vehicleIds"],
+        message: "Select at least one vehicle",
+      });
+    }
     if (data.toDate < data.fromDate) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -29,39 +47,17 @@ export const createTransactionSchema = z
         message: "To Date cannot be earlier than From Date",
       });
     }
-    const received = data.paymentReceivedAmount ?? 0;
-    if (received > 0) {
-      if (!data.paymentReceivedDate) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["paymentReceivedDate"],
-          message: "Payment received date is required when a payment is recorded",
-        });
-      }
-      if (!data.paymentMode) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["paymentMode"],
-          message: "Payment mode is required when a payment amount is greater than zero",
-        });
-      }
-      if (received > data.billAmount) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["paymentReceivedAmount"],
-          message: "Payment cannot exceed bill amount",
-        });
-      }
-    }
   });
 
 export const updateTransactionSchema = z
   .object({
+    vehicleIds: z.array(objectIdSchema).min(1).optional(),
     vehicleId: objectIdSchema.optional(),
     partyId: objectIdSchema.optional(),
     fromDate: z.coerce.date().optional(),
     toDate: z.coerce.date().optional(),
-    billNumber: z.string().trim().min(1).max(40).optional(),
+    billNumber: optionalBillNumberSchema.optional(),
+    place: optionalPlaceSchema.optional(),
     billAmount: rupeeAmountSchema.optional(),
   })
   .superRefine((data, ctx) => {

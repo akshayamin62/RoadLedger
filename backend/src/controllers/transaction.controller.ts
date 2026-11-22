@@ -13,11 +13,14 @@ import { BadRequestError, ConflictError, NotFoundError } from "../utils/httpErro
 import { rupeesToPaise } from "../utils/money";
 import { escapeRegex, parsePagination } from "../utils/pagination";
 import { serializeTransaction } from "../utils/serialize";
+import { billLabel, populatedVehicles, resolveVehicleIds } from "../utils/transactionVehicles";
 
-async function assertOwnedVehicle(userId: string, vehicleId: string) {
-  const vehicle = await Vehicle.findOne({ _id: vehicleId, userId });
-  if (!vehicle) throw new BadRequestError("Selected vehicle is invalid");
-  return vehicle;
+async function assertOwnedVehicles(userId: string, vehicleIds: string[]) {
+  if (!vehicleIds.length) throw new BadRequestError("Select at least one vehicle");
+  const uniqueIds = [...new Set(vehicleIds)];
+  const count = await Vehicle.countDocuments({ userId, _id: { $in: uniqueIds } });
+  if (count !== uniqueIds.length) throw new BadRequestError("One or more selected vehicles are invalid");
+  return uniqueIds;
 }
 
 async function assertOwnedParty(userId: string, partyId: string) {
@@ -29,6 +32,7 @@ async function assertOwnedParty(userId: string, partyId: string) {
 function populateTx() {
   return [
     { path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" },
+    { path: "vehicleIds", select: "vehicleType registrationNumber createdAt updatedAt" },
     { path: "partyId", select: "name gstNumber company createdAt updatedAt" },
   ];
 }
@@ -41,75 +45,55 @@ export const nextSerial = asyncHandler(async (req: Request, res: Response) => {
 export const createTransaction = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.auth!.userId;
   const body = req.body as {
-    vehicleId: string;
+    vehicleIds?: string[];
+    vehicleId?: string;
     partyId: string;
     fromDate: Date;
     toDate: Date;
-    billNumber: string;
+    billNumber?: string;
+    place?: string;
     billAmount: number;
-    paymentReceivedDate?: Date;
-    paymentReceivedAmount?: number;
-    paymentMode?: PaymentMode;
   };
 
-  await assertOwnedVehicle(userId, body.vehicleId);
+  const vehicleIds = await assertOwnedVehicles(userId, resolveVehicleIds(body));
   await assertOwnedParty(userId, body.partyId);
 
-  const duplicateBill = await Transaction.findOne({ userId, billNumber: body.billNumber });
-  if (duplicateBill) throw new ConflictError("Bill number already exists");
+  const billNumber = (body.billNumber ?? "").trim();
+  if (billNumber) {
+    const duplicateBill = await Transaction.findOne({ userId, billNumber });
+    if (duplicateBill) throw new ConflictError("Bill number already exists");
+  }
 
   const billAmountPaise = rupeesToPaise(body.billAmount);
-  const initialPaymentPaise = rupeesToPaise(body.paymentReceivedAmount ?? 0);
+  const place = (body.place ?? "").trim();
 
   const serialNumber = await nextSequence(`transaction:${userId}`);
-  const payments =
-    initialPaymentPaise > 0 && body.paymentReceivedDate && body.paymentMode
-      ? [
-          {
-            amountPaise: initialPaymentPaise,
-            receivedDate: body.paymentReceivedDate,
-            paymentMode: body.paymentMode,
-            createdAt: new Date(),
-          },
-        ]
-      : [];
 
   const tx = await Transaction.create({
     userId,
     serialNumber,
-    vehicleId: body.vehicleId,
+    vehicleId: vehicleIds[0],
+    vehicleIds,
     partyId: body.partyId,
     fromDate: body.fromDate,
     toDate: body.toDate,
-    billNumber: body.billNumber,
+    billNumber,
+    place,
     billAmountPaise,
-    payments,
+    payments: [],
     totalReceivedPaise: 0,
     pendingAmountPaise: billAmountPaise,
     paymentStatus: "PENDING",
   });
-
-  applyPaymentTotals(tx);
-  await tx.save();
   await tx.populate(populateTx());
   await logActivity({
     userId,
     action: "CREATED",
     module: "TRANSACTION",
-    description: `Created transaction #${serialNumber} for bill ${body.billNumber}`,
+    description: `Created transaction #${serialNumber} for bill ${billLabel(billNumber)}`,
     relatedRecordId: tx.id,
     performedBy: req.auth!.email,
   });
-  if (payments.length) {
-    await logActivity({
-      userId,
-      action: "PAYMENT_RECEIVED",
-      module: "PAYMENT",
-      description: `Received ₹${(initialPaymentPaise / 100).toFixed(2)} for bill ${body.billNumber}`,
-      relatedRecordId: tx.id,
-      performedBy: req.auth!.email,
-    });
-  }
   return success(res, serializeTransaction(tx), 201, "Transaction created");
 });
 
@@ -118,17 +102,20 @@ export const listTransactions = asyncHandler(async (req: Request, res: Response)
   const query = req.query as Record<string, string | undefined>;
   const { page, limit, skip } = parsePagination(query);
   const filter: Record<string, unknown> = { userId };
+  const andClauses: Record<string, unknown>[] = [];
 
-  if (query.vehicleId) filter.vehicleId = query.vehicleId;
+  if (query.vehicleId) {
+    andClauses.push({ $or: [{ vehicleId: query.vehicleId }, { vehicleIds: query.vehicleId }] });
+  }
   if (query.partyId) filter.partyId = query.partyId;
   if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
   if (query.fromDate || query.toDate) {
     const from = query.fromDate ? startOfDay(new Date(query.fromDate)) : undefined;
     const to = query.toDate ? endOfDay(new Date(query.toDate)) : undefined;
-    filter.$and = [
+    andClauses.push(
       ...(from ? [{ toDate: { $gte: from } }] : []),
       ...(to ? [{ fromDate: { $lte: to } }] : []),
-    ];
+    );
   }
 
   if (query.company) {
@@ -143,13 +130,19 @@ export const listTransactions = asyncHandler(async (req: Request, res: Response)
       Party.find({ userId, name: regex }).select("_id"),
     ]);
     const numeric = Number(query.search);
-    filter.$or = [
-      { billNumber: regex },
-      ...(Number.isInteger(numeric) ? [{ serialNumber: numeric }] : []),
-      { vehicleId: { $in: vehicles.map((v) => v._id) } },
-      { partyId: { $in: parties.map((p) => p._id) } },
-    ];
+    andClauses.push({
+      $or: [
+        { billNumber: regex },
+        { place: regex },
+        ...(Number.isInteger(numeric) ? [{ serialNumber: numeric }] : []),
+        { vehicleId: { $in: vehicles.map((v) => v._id) } },
+        { vehicleIds: { $in: vehicles.map((v) => v._id) } },
+        { partyId: { $in: parties.map((p) => p._id) } },
+      ],
+    });
   }
+
+  if (andClauses.length) filter.$and = andClauses;
 
   const sortMap: Record<string, Record<string, 1 | -1>> = {
     newest: { createdAt: -1 },
@@ -180,27 +173,36 @@ export const updateTransaction = asyncHandler(async (req: Request, res: Response
   if (!tx) throw new NotFoundError("Transaction not found");
 
   const body = req.body as {
+    vehicleIds?: string[];
     vehicleId?: string;
     partyId?: string;
     fromDate?: Date;
     toDate?: Date;
     billNumber?: string;
+    place?: string;
     billAmount?: number;
   };
 
-  if (body.vehicleId) await assertOwnedVehicle(userId, body.vehicleId);
-  if (body.partyId) await assertOwnedParty(userId, body.partyId);
-  if (body.billNumber && body.billNumber !== tx.billNumber) {
-    const duplicate = await Transaction.findOne({
-      userId,
-      billNumber: body.billNumber,
-      _id: { $ne: tx._id },
-    });
-    if (duplicate) throw new ConflictError("Bill number already exists");
-    tx.billNumber = body.billNumber;
+  const nextVehicleIds = resolveVehicleIds(body);
+  if (nextVehicleIds.length) {
+    const vehicleIds = await assertOwnedVehicles(userId, nextVehicleIds);
+    tx.vehicleIds = vehicleIds.map((id) => new mongoose.Types.ObjectId(id));
+    tx.vehicleId = new mongoose.Types.ObjectId(vehicleIds[0]);
   }
-
-  if (body.vehicleId) tx.vehicleId = new mongoose.Types.ObjectId(body.vehicleId);
+  if (body.partyId) await assertOwnedParty(userId, body.partyId);
+  if (body.billNumber !== undefined) {
+    const billNumber = body.billNumber.trim();
+    if (billNumber && billNumber !== tx.billNumber) {
+      const duplicate = await Transaction.findOne({
+        userId,
+        billNumber,
+        _id: { $ne: tx._id },
+      });
+      if (duplicate) throw new ConflictError("Bill number already exists");
+    }
+    tx.billNumber = billNumber;
+  }
+  if (body.place !== undefined) tx.place = body.place.trim();
   if (body.partyId) tx.partyId = new mongoose.Types.ObjectId(body.partyId);
   if (body.fromDate) tx.fromDate = body.fromDate;
   if (body.toDate) tx.toDate = body.toDate;
@@ -386,11 +388,6 @@ export const transactionAnalytics = asyncHandler(async (req: Request, res: Respo
 
   for (const tx of overlapping) {
     const party = tx.partyId as unknown as { id: string; name: string; company: "JAY_ROADWAYS" | "JAY_INFRA" };
-    const vehicle = tx.vehicleId as unknown as {
-      id: string;
-      registrationNumber: string;
-      vehicleType: string;
-    };
     const existingParty = partyMap.get(party.id) ?? {
       name: party.name,
       company: party.company,
@@ -399,13 +396,15 @@ export const transactionAnalytics = asyncHandler(async (req: Request, res: Respo
     existingParty.billPaise += tx.billAmountPaise;
     partyMap.set(party.id, existingParty);
 
-    const existingVehicle = vehicleMap.get(vehicle.id) ?? {
-      registrationNumber: vehicle.registrationNumber,
-      vehicleType: vehicle.vehicleType,
-      billPaise: 0,
-    };
-    existingVehicle.billPaise += tx.billAmountPaise;
-    vehicleMap.set(vehicle.id, existingVehicle);
+    for (const vehicle of populatedVehicles(tx)) {
+      const existingVehicle = vehicleMap.get(vehicle.id) ?? {
+        registrationNumber: vehicle.registrationNumber,
+        vehicleType: vehicle.vehicleType,
+        billPaise: 0,
+      };
+      existingVehicle.billPaise += tx.billAmountPaise;
+      vehicleMap.set(vehicle.id, existingVehicle);
+    }
 
     companyMap[party.company] += tx.billAmountPaise;
   }

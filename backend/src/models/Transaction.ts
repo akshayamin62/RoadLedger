@@ -18,10 +18,12 @@ export interface TransactionDocument extends mongoose.Document {
   userId: Types.ObjectId;
   serialNumber: number;
   vehicleId: Types.ObjectId;
+  vehicleIds: Types.ObjectId[];
   partyId: Types.ObjectId;
   fromDate: Date;
   toDate: Date;
   billNumber: string;
+  place: string;
   billAmountPaise: number;
   payments: PaymentEntry[];
   totalReceivedPaise: number;
@@ -46,10 +48,12 @@ const transactionSchema = new Schema<TransactionDocument>(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     serialNumber: { type: Number, required: true },
     vehicleId: { type: Schema.Types.ObjectId, ref: "Vehicle", required: true },
+    vehicleIds: { type: [Schema.Types.ObjectId], ref: "Vehicle", default: [] },
     partyId: { type: Schema.Types.ObjectId, ref: "Party", required: true },
     fromDate: { type: Date, required: true },
     toDate: { type: Date, required: true },
-    billNumber: { type: String, required: true, trim: true },
+    billNumber: { type: String, required: false, trim: true, default: "" },
+    place: { type: String, required: false, trim: true, default: "" },
     billAmountPaise: { type: Number, required: true, min: 1 },
     payments: { type: [paymentSchema], default: [] },
     totalReceivedPaise: { type: Number, required: true, default: 0, min: 0 },
@@ -60,8 +64,15 @@ const transactionSchema = new Schema<TransactionDocument>(
 );
 
 transactionSchema.index({ userId: 1, serialNumber: 1 }, { unique: true });
-transactionSchema.index({ userId: 1, billNumber: 1 }, { unique: true });
+transactionSchema.index(
+  { userId: 1, billNumber: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { billNumber: { $type: "string", $gt: "" } },
+  },
+);
 transactionSchema.index({ userId: 1, vehicleId: 1 });
+transactionSchema.index({ userId: 1, vehicleIds: 1 });
 transactionSchema.index({ userId: 1, partyId: 1 });
 transactionSchema.index({ userId: 1, paymentStatus: 1 });
 transactionSchema.index({ userId: 1, fromDate: 1, toDate: 1 });

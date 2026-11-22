@@ -5,6 +5,7 @@ import type { TransactionDocument } from "../models/Transaction";
 import type { UserDocument } from "../models/User";
 import type { VehicleDocument } from "../models/Vehicle";
 import { paiseToRupees } from "./money";
+import { populatedVehicles } from "./transactionVehicles";
 
 export function serializeUser(user: UserDocument) {
   return {
@@ -46,19 +47,28 @@ function isParty(value: unknown): value is PartyDocument {
 }
 
 export function serializeTransaction(tx: TransactionDocument) {
-  const vehicle = isVehicle(tx.vehicleId) ? tx.vehicleId : null;
+  const vehicles = populatedVehicles(tx);
+  const vehicle = vehicles[0] ?? (isVehicle(tx.vehicleId) ? tx.vehicleId : null);
   const party = isParty(tx.partyId) ? tx.partyId : null;
+  const vehicleIds = tx.vehicleIds?.length
+    ? tx.vehicleIds.map((id) => (typeof id === "object" && id && "_id" in id ? String((id as { _id: unknown })._id) : String(id)))
+    : vehicle
+      ? [vehicle.id]
+      : [tx.vehicleId.toString()];
 
   return {
     id: tx.id,
     serialNumber: tx.serialNumber,
     vehicleId: vehicle ? vehicle.id : tx.vehicleId.toString(),
+    vehicleIds,
     partyId: party ? party.id : tx.partyId.toString(),
     vehicle: vehicle ? serializeVehicle(vehicle) : undefined,
+    vehicles: vehicles.length ? vehicles.map(serializeVehicle) : vehicle ? [serializeVehicle(vehicle)] : [],
     party: party ? serializeParty(party) : undefined,
     fromDate: tx.fromDate,
     toDate: tx.toDate,
-    billNumber: tx.billNumber,
+    billNumber: tx.billNumber ?? "",
+    place: tx.place ?? "",
     billAmount: paiseToRupees(tx.billAmountPaise),
     billAmountPaise: tx.billAmountPaise,
     payments: tx.payments.map((payment) => ({

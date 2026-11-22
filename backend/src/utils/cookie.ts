@@ -1,6 +1,7 @@
 import type { CookieOptions, Response } from "express";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { env } from "../config/env";
+import { jwtExpiresToMs } from "./jwtExpires";
 import type { AuthPayload } from "../middleware/auth";
 
 export function cookieOptions(): CookieOptions {
@@ -10,7 +11,7 @@ export function cookieOptions(): CookieOptions {
     secure: isProd,
     sameSite: isProd ? "none" : "lax",
     path: "/",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
+    maxAge: jwtExpiresToMs(env.jwtExpiresIn),
   };
 }
 

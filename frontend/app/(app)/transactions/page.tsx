@@ -51,16 +51,29 @@ type Analytics = {
 };
 
 const emptyTx = {
-  vehicleId: "",
+  vehicleIds: [] as string[],
   partyId: "",
   fromDate: todayIso(),
   toDate: todayIso(),
   billNumber: "",
+  place: "",
   billAmount: "",
-  paymentReceivedDate: "",
-  paymentReceivedAmount: "0",
-  paymentMode: "" as "" | PaymentMode,
 };
+
+function displayBill(billNumber?: string) {
+  const trimmed = (billNumber ?? "").trim();
+  return trimmed || "—";
+}
+
+function displayPlace(place?: string) {
+  const trimmed = (place ?? "").trim();
+  return trimmed || "—";
+}
+
+function vehicleNumbers(tx: Pick<Transaction, "vehicles" | "vehicle">) {
+  const list = tx.vehicles?.length ? tx.vehicles : tx.vehicle ? [tx.vehicle] : [];
+  return list.map((v) => v.registrationNumber).join(", ") || "—";
+}
 
 export default function TransactionsPage() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -142,15 +155,13 @@ export default function TransactionsPage() {
     setEditing(tx);
     setSerial(tx.serialNumber);
     setForm({
-      vehicleId: tx.vehicleId,
+      vehicleIds: tx.vehicleIds?.length ? tx.vehicleIds : [tx.vehicleId],
       partyId: tx.partyId,
       fromDate: toInputDate(tx.fromDate),
       toDate: toInputDate(tx.toDate),
       billNumber: tx.billNumber,
+      place: tx.place ?? "",
       billAmount: String(tx.billAmount),
-      paymentReceivedDate: "",
-      paymentReceivedAmount: "0",
-      paymentMode: "",
     });
     setErrors({});
     setOpen(true);
@@ -159,17 +170,10 @@ export default function TransactionsPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next: Record<string, string> = {};
-    if (!form.vehicleId) next.vehicleId = "Select a vehicle";
+    if (!form.vehicleIds.length) next.vehicleIds = "Select at least one vehicle";
     if (!form.partyId) next.partyId = "Select a party";
-    if (!form.billNumber.trim()) next.billNumber = "Bill number is required";
     if (!Number(form.billAmount) || Number(form.billAmount) <= 0) next.billAmount = "Bill amount must be greater than zero";
     if (form.toDate < form.fromDate) next.toDate = "To date cannot be earlier than from date";
-    const received = Number(form.paymentReceivedAmount || 0);
-    if (!editing && received > 0) {
-      if (!form.paymentReceivedDate) next.paymentReceivedDate = "Payment date is required";
-      if (!form.paymentMode) next.paymentMode = "Payment mode is required";
-      if (received > Number(form.billAmount)) next.paymentReceivedAmount = "Payment cannot exceed bill amount";
-    }
     setErrors(next);
     if (Object.keys(next).length) return;
 
@@ -179,11 +183,12 @@ export default function TransactionsPage() {
         await api(`/api/transactions/${editing.id}`, {
           method: "PUT",
           body: JSON.stringify({
-            vehicleId: form.vehicleId,
+            vehicleIds: form.vehicleIds,
             partyId: form.partyId,
             fromDate: form.fromDate,
             toDate: form.toDate,
-            billNumber: form.billNumber,
+            billNumber: form.billNumber.trim(),
+            place: form.place.trim(),
             billAmount: Number(form.billAmount),
           }),
         });
@@ -192,15 +197,13 @@ export default function TransactionsPage() {
         await api("/api/transactions", {
           method: "POST",
           body: JSON.stringify({
-            vehicleId: form.vehicleId,
+            vehicleIds: form.vehicleIds,
             partyId: form.partyId,
             fromDate: form.fromDate,
             toDate: form.toDate,
-            billNumber: form.billNumber,
+            billNumber: form.billNumber.trim(),
+            place: form.place.trim(),
             billAmount: Number(form.billAmount),
-            paymentReceivedDate: received > 0 ? form.paymentReceivedDate : undefined,
-            paymentReceivedAmount: received,
-            paymentMode: received > 0 ? form.paymentMode : undefined,
           }),
         });
         toast.success("Transaction created");
@@ -256,8 +259,9 @@ export default function TransactionsPage() {
       if (!tx.payments?.length) {
         rows.push({
           serialNumber: tx.serialNumber,
-          billNumber: tx.billNumber,
-          vehicle: tx.vehicle?.registrationNumber,
+          billNumber: displayBill(tx.billNumber),
+          place: displayPlace(tx.place),
+          vehicle: vehicleNumbers(tx),
           party: tx.party?.name,
           company: tx.party?.company,
           fromDate: formatDate(tx.fromDate),
@@ -446,7 +450,7 @@ export default function TransactionsPage() {
 
       <Card>
         <div className="mb-4 grid gap-3 md:grid-cols-3 xl:grid-cols-4">
-          <Input placeholder="Search serial, bill, vehicle, party" value={filters.search} onChange={(e) => setFilter({ search: e.target.value })} />
+          <Input placeholder="Search serial, bill, place, vehicle, party" value={filters.search} onChange={(e) => setFilter({ search: e.target.value })} />
           <Select value={filters.vehicleId} onChange={(e) => setFilter({ vehicleId: e.target.value })}>
             <option value="">All vehicles</option>
             {vehicles.map((vehicle) => (
@@ -490,6 +494,7 @@ export default function TransactionsPage() {
                 <tr>
                   <th className="pb-3">Serial</th>
                   <th className="pb-3">Bill</th>
+                  <th className="pb-3">Place</th>
                   <th className="pb-3">Vehicle</th>
                   <th className="pb-3">Party</th>
                   <th className="pb-3">Period</th>
@@ -504,8 +509,9 @@ export default function TransactionsPage() {
                 {items.map((tx) => (
                   <tr key={tx.id} className="border-t border-slate-100">
                     <td className="py-3">{tx.serialNumber}</td>
-                    <td>{tx.billNumber}</td>
-                    <td>{tx.vehicle?.registrationNumber}</td>
+                    <td>{displayBill(tx.billNumber)}</td>
+                    <td>{displayPlace(tx.place)}</td>
+                    <td>{vehicleNumbers(tx)}</td>
                     <td>
                       {tx.party?.name}
                       <div className="text-xs text-slate-400">{companyLabel(tx.party?.company ?? "JAY_ROADWAYS")}</div>
@@ -554,19 +560,42 @@ export default function TransactionsPage() {
           <Field label="Serial number">
             <Input readOnly value={serial ?? "Auto"} />
           </Field>
-          <Field label="Bill number" required error={errors.billNumber}>
+          <Field label="Bill number (optional)" error={errors.billNumber}>
             <Input value={form.billNumber} onChange={(e) => setForm({ ...form, billNumber: e.target.value })} />
           </Field>
-          <Field label="Select vehicle" required error={errors.vehicleId}>
-            <Select value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}>
-              <option value="">Choose vehicle</option>
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>
-                  {vehicle.registrationNumber} · {vehicle.vehicleType}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <div className="md:col-span-2">
+            <Field label="Select vehicles" required error={errors.vehicleIds}>
+            <div className="max-h-40 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3">
+              {vehicles.length ? (
+                vehicles.map((vehicle) => {
+                  const checked = form.vehicleIds.includes(vehicle.id);
+                  return (
+                    <label key={vehicle.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300"
+                        checked={checked}
+                        onChange={() => {
+                          setForm({
+                            ...form,
+                            vehicleIds: checked
+                              ? form.vehicleIds.filter((id) => id !== vehicle.id)
+                              : [...form.vehicleIds, vehicle.id],
+                          });
+                        }}
+                      />
+                      <span>
+                        {vehicle.registrationNumber} · {vehicle.vehicleType}
+                      </span>
+                    </label>
+                  );
+                })
+              ) : (
+                <p className="text-sm text-slate-500">Add vehicles first to attach them to a bill.</p>
+              )}
+            </div>
+            </Field>
+          </div>
           <Field label="Select party" required error={errors.partyId}>
             <Select value={form.partyId} onChange={(e) => setForm({ ...form, partyId: e.target.value })}>
               <option value="">Choose party</option>
@@ -583,28 +612,16 @@ export default function TransactionsPage() {
           <Field label="To date" required error={errors.toDate}>
             <Input type="date" value={form.toDate} onChange={(e) => setForm({ ...form, toDate: e.target.value })} />
           </Field>
+          <Field label="Place">
+            <Input
+              placeholder="Work / site location"
+              value={form.place}
+              onChange={(e) => setForm({ ...form, place: e.target.value })}
+            />
+          </Field>
           <Field label="Bill amount" required error={errors.billAmount}>
             <Input type="number" min="0.01" step="0.01" value={form.billAmount} onChange={(e) => setForm({ ...form, billAmount: e.target.value })} />
           </Field>
-          {!editing ? (
-            <>
-              <Field label="Payment received amount" error={errors.paymentReceivedAmount}>
-                <Input type="number" min="0" step="0.01" value={form.paymentReceivedAmount} onChange={(e) => setForm({ ...form, paymentReceivedAmount: e.target.value })} />
-              </Field>
-              <Field label="Payment received date" error={errors.paymentReceivedDate}>
-                <Input type="date" value={form.paymentReceivedDate} onChange={(e) => setForm({ ...form, paymentReceivedDate: e.target.value })} />
-              </Field>
-              <Field label="Payment mode" error={errors.paymentMode}>
-                <Select value={form.paymentMode} onChange={(e) => setForm({ ...form, paymentMode: e.target.value as typeof form.paymentMode })}>
-                  <option value="">Select if payment received</option>
-                  <option value="NEFT">NEFT</option>
-                  <option value="UPI">UPI</option>
-                  <option value="CASH">Cash</option>
-                  <option value="CHEQUE">Cheque</option>
-                </Select>
-              </Field>
-            </>
-          ) : null}
           <div className="md:col-span-2 flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancel
@@ -621,8 +638,14 @@ export default function TransactionsPage() {
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2 text-sm">
               <p><span className="text-slate-500">Serial:</span> {viewing.serialNumber}</p>
-              <p><span className="text-slate-500">Bill:</span> {viewing.billNumber}</p>
-              <p><span className="text-slate-500">Vehicle:</span> {viewing.vehicle?.registrationNumber} ({viewing.vehicle?.vehicleType})</p>
+              <p><span className="text-slate-500">Bill:</span> {displayBill(viewing.billNumber)}</p>
+              <p><span className="text-slate-500">Place:</span> {displayPlace(viewing.place)}</p>
+              <p>
+                <span className="text-slate-500">Vehicles:</span>{" "}
+                {(viewing.vehicles?.length ? viewing.vehicles : viewing.vehicle ? [viewing.vehicle] : [])
+                  .map((v) => `${v.registrationNumber} (${v.vehicleType})`)
+                  .join(", ") || "—"}
+              </p>
               <p><span className="text-slate-500">Party:</span> {viewing.party?.name}</p>
               <p><span className="text-slate-500">Period:</span> {formatDate(viewing.fromDate)} – {formatDate(viewing.toDate)}</p>
               <p><span className="text-slate-500">Status:</span> <StatusBadge status={viewing.paymentStatus} /></p>

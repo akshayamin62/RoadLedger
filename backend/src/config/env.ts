@@ -19,7 +19,7 @@ export const env = {
   get jwtSecret() {
     return required("JWT_SECRET");
   },
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "7d",
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "1d",
   frontendOrigin: process.env.FRONTEND_ORIGIN ?? "http://localhost:3000",
   cookieName: process.env.COOKIE_NAME ?? "roadledger_token",
   bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS ?? 12),

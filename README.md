@@ -89,7 +89,7 @@ npm run dev:frontend
 | `PORT` | API port (default `5000`) |
 | `MONGODB_URI` | MongoDB connection string |
 | `JWT_SECRET` | Secret used to sign auth tokens |
-| `JWT_EXPIRES_IN` | Token lifetime (default `7d`) |
+| `JWT_EXPIRES_IN` | Token lifetime (default `1d`) |
 | `FRONTEND_ORIGIN` | Allowed CORS origin (default `http://localhost:3000`) |
 | `COOKIE_NAME` | Auth cookie name |
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME` | Seed admin credentials |

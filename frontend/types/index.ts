@@ -45,12 +45,15 @@ export type Transaction = {
   id: string;
   serialNumber: number;
   vehicleId: string;
+  vehicleIds?: string[];
   partyId: string;
   vehicle?: Vehicle;
+  vehicles?: Vehicle[];
   party?: Party;
   fromDate: string;
   toDate: string;
   billNumber: string;
+  place?: string;
   billAmount: number;
   payments: Payment[];
   totalReceivedAmount: number;

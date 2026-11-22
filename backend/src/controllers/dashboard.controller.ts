@@ -8,6 +8,13 @@ import { success } from "../utils/apiResponse";
 import { asyncHandler } from "../utils/asyncHandler";
 import { endOfDay, monthKey, startOfDay } from "../utils/dates";
 import { serializeSparePart, serializeTransaction } from "../utils/serialize";
+import { populatedVehicles } from "../utils/transactionVehicles";
+
+const txPopulate = [
+  { path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" },
+  { path: "vehicleIds", select: "vehicleType registrationNumber createdAt updatedAt" },
+  { path: "partyId", select: "name gstNumber company createdAt updatedAt" },
+];
 
 function rangeFilter(query: Request["query"]) {
   const fromDate = query.fromDate ? startOfDay(new Date(String(query.fromDate))) : undefined;
@@ -60,12 +67,7 @@ export const dashboardSummary = asyncHandler(async (req: Request, res: Response)
   ] = await Promise.all([
     Vehicle.countDocuments({ userId }),
     Party.countDocuments({ userId }),
-    Transaction.find(overlap)
-      .populate([
-        { path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" },
-        { path: "partyId", select: "name gstNumber company createdAt updatedAt" },
-      ])
-      .sort({ createdAt: -1 }),
+    Transaction.find(overlap).populate(txPopulate).sort({ createdAt: -1 }),
     SparePart.find(spareFilter).sort({ purchaseDate: -1 }),
     SparePart.aggregate([
       { $match: spareFilter },
@@ -102,18 +104,9 @@ export const dashboardSummary = asyncHandler(async (req: Request, res: Response)
       ...(Object.keys(paymentMatch).length ? [{ $match: paymentMatch }] : []),
       { $group: { _id: null, totalPaise: { $sum: "$payments.amountPaise" } } },
     ]),
-    Transaction.find({ userId })
-      .populate([
-        { path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" },
-        { path: "partyId", select: "name gstNumber company createdAt updatedAt" },
-      ])
-      .sort({ createdAt: -1 })
-      .limit(6),
+    Transaction.find({ userId }).populate(txPopulate).sort({ createdAt: -1 }).limit(6),
     Transaction.find({ userId, paymentStatus: { $ne: "PAID" } })
-      .populate([
-        { path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" },
-        { path: "partyId", select: "name gstNumber company createdAt updatedAt" },
-      ])
+      .populate(txPopulate)
       .sort({ pendingAmountPaise: -1 })
       .limit(6),
     Transaction.aggregate([
@@ -146,15 +139,16 @@ export const dashboardSummary = asyncHandler(async (req: Request, res: Response)
 
   const vehicleSummaryMap = new Map<string, { registrationNumber: string; count: number; billPaise: number }>();
   for (const tx of overlapping) {
-    const vehicle = tx.vehicleId as unknown as { id: string; registrationNumber: string };
-    const current = vehicleSummaryMap.get(vehicle.id) ?? {
-      registrationNumber: vehicle.registrationNumber,
-      count: 0,
-      billPaise: 0,
-    };
-    current.count += 1;
-    current.billPaise += tx.billAmountPaise;
-    vehicleSummaryMap.set(vehicle.id, current);
+    for (const vehicle of populatedVehicles(tx)) {
+      const current = vehicleSummaryMap.get(vehicle.id) ?? {
+        registrationNumber: vehicle.registrationNumber,
+        count: 0,
+        billPaise: 0,
+      };
+      current.count += 1;
+      current.billPaise += tx.billAmountPaise;
+      vehicleSummaryMap.set(vehicle.id, current);
+    }
   }
 
   const providerMap = new Map<string, { count: number; billPaise: number; paidPaise: number }>();
