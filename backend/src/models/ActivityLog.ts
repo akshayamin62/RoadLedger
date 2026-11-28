@@ -7,6 +7,8 @@ export const ACTIVITY_MODULES = [
   "TRANSACTION",
   "PAYMENT",
   "SPARE_PART",
+  "DRIVER",
+  "DRIVER_TRANSACTION",
 ] as const;
 export type ActivityModule = (typeof ACTIVITY_MODULES)[number];
 

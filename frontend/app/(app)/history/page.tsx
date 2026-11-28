@@ -53,6 +53,8 @@ export default function HistoryPage() {
             <option value="TRANSACTION">Transaction</option>
             <option value="PAYMENT">Payment</option>
             <option value="SPARE_PART">Spare part</option>
+            <option value="DRIVER">Driver</option>
+            <option value="DRIVER_TRANSACTION">Driver transaction</option>
           </Select>
           <Select value={filters.action} onChange={(e) => setFilters({ ...filters, page: 1, action: e.target.value })}>
             <option value="">All actions</option>

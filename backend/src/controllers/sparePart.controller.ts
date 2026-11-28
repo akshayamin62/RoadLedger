@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
+import type { Company } from "../models/Party";
 import { SparePart } from "../models/SparePart";
 import type { PaymentMode } from "../models/Transaction";
 import { logActivity } from "../services/activity.service";
@@ -16,6 +17,7 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
   const userId = req.auth!.userId;
   const {
     partName,
+    company,
     providerName,
     purchaseDate,
     amount,
@@ -23,7 +25,8 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
     paymentReceivedAmount,
     paymentMode,
   } = req.body as {
-    partName: string;
+    partName?: string;
+    company?: Company;
     providerName: string;
     purchaseDate: Date;
     amount: number;
@@ -48,7 +51,8 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
 
   const part = await SparePart.create({
     userId,
-    partName,
+    partName: (partName ?? "").trim(),
+    ...(company ? { company } : {}),
     providerName,
     purchaseDate,
     amountPaise,
@@ -208,8 +212,9 @@ export const updateSparePart = asyncHandler(async (req: Request, res: Response) 
   const userId = req.auth!.userId;
   const part = await SparePart.findOne({ _id: req.params.id, userId });
   if (!part) throw new NotFoundError("Spare part record not found");
-  const { partName, providerName, purchaseDate, amount } = req.body as {
-    partName: string;
+  const { partName, company, providerName, purchaseDate, amount } = req.body as {
+    partName?: string;
+    company?: Company | "";
     providerName: string;
     purchaseDate: Date;
     amount: number;
@@ -218,7 +223,10 @@ export const updateSparePart = asyncHandler(async (req: Request, res: Response) 
   if (amountPaise < (part.totalPaidPaise ?? 0)) {
     throw new BadRequestError("Bill amount cannot be less than amount already paid");
   }
-  part.partName = partName;
+  if (partName !== undefined) part.partName = partName.trim();
+  if (company !== undefined) {
+    part.company = company || undefined;
+  }
   part.providerName = providerName;
   part.purchaseDate = purchaseDate;
   part.amountPaise = amountPaise;
@@ -228,7 +236,7 @@ export const updateSparePart = asyncHandler(async (req: Request, res: Response) 
     userId,
     action: "UPDATED",
     module: "SPARE_PART",
-    description: `Updated spare part ${partName}`,
+    description: `Updated spare part ${part.partName || providerName}`,
     relatedRecordId: part.id,
     performedBy: req.auth!.email,
   });

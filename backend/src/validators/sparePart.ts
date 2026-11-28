@@ -1,10 +1,17 @@
 import { z } from "zod";
+import { COMPANIES } from "../models/Party";
 import { PAYMENT_MODES, PAYMENT_STATUSES } from "../models/Transaction";
 import { optionalRupeeAmountSchema, rupeeAmountSchema } from "./common";
 
+export const optionalPartNameSchema = z
+  .union([z.string(), z.undefined(), z.null()])
+  .transform((value) => (value ?? "").toString().trim())
+  .refine((value) => value.length <= 120, "Part Name/Bill no. must be at most 120 characters");
+
 export const sparePartBodySchema = z
   .object({
-    partName: z.string().trim().min(2).max(120),
+    partName: optionalPartNameSchema.optional().default(""),
+    company: z.enum(COMPANIES).optional(),
     providerName: z.string().trim().min(1).max(120),
     purchaseDate: z.coerce.date(),
     amount: rupeeAmountSchema,
@@ -40,7 +47,8 @@ export const sparePartBodySchema = z
   });
 
 export const updateSparePartSchema = z.object({
-  partName: z.string().trim().min(2).max(120),
+  partName: optionalPartNameSchema.optional(),
+  company: z.union([z.enum(COMPANIES), z.literal("")]).optional(),
   providerName: z.string().trim().min(1).max(120),
   purchaseDate: z.coerce.date(),
   amount: rupeeAmountSchema,

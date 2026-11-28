@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from "mongoose";
+import { COMPANIES, type Company } from "./Party";
 import {
   PAYMENT_STATUSES,
   paymentSchema,
@@ -9,6 +10,7 @@ import {
 export interface SparePartDocument extends mongoose.Document {
   userId: Types.ObjectId;
   partName: string;
+  company?: Company;
   providerName: string;
   purchaseDate: Date;
   amountPaise: number;
@@ -23,7 +25,8 @@ export interface SparePartDocument extends mongoose.Document {
 const sparePartSchema = new Schema<SparePartDocument>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    partName: { type: String, required: true, trim: true },
+    partName: { type: String, required: false, trim: true, default: "" },
+    company: { type: String, enum: COMPANIES, required: false },
     providerName: { type: String, required: true, trim: true },
     purchaseDate: { type: Date, required: true },
     amountPaise: { type: Number, required: true, min: 1 },

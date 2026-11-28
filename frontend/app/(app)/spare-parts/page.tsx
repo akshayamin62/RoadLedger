@@ -10,7 +10,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
-import { exportCsv, formatDate, formatINR, toInputDate, todayIso } from "@/lib/utils";
+import { companyLabel, exportCsv, formatDate, formatINR, toInputDate, todayIso } from "@/lib/utils";
 import { ApiError, api, qs } from "@/services/api";
 import type { ApiList, PaymentMode, SparePart } from "@/types";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
@@ -34,6 +34,7 @@ import {
 
 const emptyForm = {
   partName: "",
+  company: "" as "" | "JAY_ROADWAYS" | "JAY_INFRA",
   providerName: "",
   purchaseDate: todayIso(),
   amount: "",
@@ -110,7 +111,6 @@ export default function SparePartsPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next: Record<string, string> = {};
-    if (form.partName.trim().length < 2) next.partName = "Part Name/Bill no. is required";
     if (form.providerName.trim().length < 1) next.providerName = "Party name is required";
     if (!Number(form.amount) || Number(form.amount) <= 0) next.amount = "Amount must be greater than zero";
     const received = Number(form.paymentReceivedAmount || 0);
@@ -127,7 +127,8 @@ export default function SparePartsPage() {
         await api(`/api/spare-parts/${editing.id}`, {
           method: "PUT",
           body: JSON.stringify({
-            partName: form.partName,
+            partName: form.partName.trim(),
+            company: form.company || undefined,
             providerName: form.providerName,
             purchaseDate: form.purchaseDate,
             amount: Number(form.amount),
@@ -138,7 +139,8 @@ export default function SparePartsPage() {
         await api("/api/spare-parts", {
           method: "POST",
           body: JSON.stringify({
-            partName: form.partName,
+            partName: form.partName.trim(),
+            company: form.company || undefined,
             providerName: form.providerName,
             purchaseDate: form.purchaseDate,
             amount: Number(form.amount),
@@ -376,6 +378,7 @@ export default function SparePartsPage() {
               <thead className="text-left text-slate-500">
                 <tr>
                   <th className="pb-3">Part Name/Bill no.</th>
+                  <th className="pb-3">Company</th>
                   <th className="pb-3">Party name</th>
                   <th className="pb-3">Purchase date</th>
                   <th className="pb-3">Bill amount</th>
@@ -388,7 +391,8 @@ export default function SparePartsPage() {
               <tbody>
                 {items.map((row) => (
                   <tr key={row.id} className="border-t border-slate-100">
-                    <td className="py-3 font-medium text-navy">{row.partName}</td>
+                    <td className="py-3 font-medium text-navy">{row.partName?.trim() || "—"}</td>
+                    <td>{row.company ? companyLabel(row.company) : "—"}</td>
                     <td>{row.providerName}</td>
                     <td>{formatDate(row.purchaseDate)}</td>
                     <td>{formatINR(row.amount)}</td>
@@ -408,6 +412,7 @@ export default function SparePartsPage() {
                           setEditing(row);
                           setForm({
                             partName: row.partName,
+                            company: row.company ?? "",
                             providerName: row.providerName,
                             purchaseDate: toInputDate(row.purchaseDate),
                             amount: String(row.amount),
@@ -438,8 +443,15 @@ export default function SparePartsPage() {
 
       <Dialog open={open} title={editing ? "Edit spare part" : "Add spare part"} onClose={() => setOpen(false)} className="max-w-2xl">
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-2">
-          <Field label="Part Name/Bill no." required error={errors.partName}>
+          <Field label="Part Name/Bill no." error={errors.partName}>
             <Input value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} />
+          </Field>
+          <Field label="Company">
+            <Select value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value as typeof form.company })}>
+              <option value="">Select company (optional)</option>
+              <option value="JAY_ROADWAYS">Jay Roadways (JR)</option>
+              <option value="JAY_INFRA">Jay Infra (JI)</option>
+            </Select>
           </Field>
           <Field label="Party name" required error={errors.providerName}>
             <Input value={form.providerName} onChange={(e) => setForm({ ...form, providerName: e.target.value })} />
@@ -484,7 +496,8 @@ export default function SparePartsPage() {
         {viewing ? (
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2 text-sm">
-              <p><span className="text-slate-500">Part Name/Bill no.:</span> {viewing.partName}</p>
+              <p><span className="text-slate-500">Part Name/Bill no.:</span> {viewing.partName?.trim() || "—"}</p>
+              <p><span className="text-slate-500">Company:</span> {viewing.company ? companyLabel(viewing.company) : "—"}</p>
               <p><span className="text-slate-500">Party name:</span> {viewing.providerName}</p>
               <p><span className="text-slate-500">Purchase date:</span> {formatDate(viewing.purchaseDate)}</p>
               <p><span className="text-slate-500">Status:</span> <StatusBadge status={viewing.paymentStatus} /></p>

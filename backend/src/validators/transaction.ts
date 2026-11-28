@@ -23,6 +23,7 @@ export const createTransactionSchema = z
   .object({
     vehicleIds: z.array(objectIdSchema).min(1).optional(),
     vehicleId: objectIdSchema.optional(),
+    serialNumber: z.coerce.number().int().min(1).optional(),
     partyId: objectIdSchema,
     fromDate: z.coerce.date(),
     toDate: z.coerce.date(),
@@ -51,6 +52,7 @@ export const createTransactionSchema = z
 
 export const updateTransactionSchema = z
   .object({
+    serialNumber: z.coerce.number().int().min(1).optional(),
     vehicleIds: z.array(objectIdSchema).min(1).optional(),
     vehicleId: objectIdSchema.optional(),
     partyId: objectIdSchema.optional(),

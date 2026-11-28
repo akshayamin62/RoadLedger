@@ -63,9 +63,34 @@ export type Transaction = {
   updatedAt: string;
 };
 
+export type Driver = {
+  id: string;
+  name: string;
+  mobileNumber: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DriverTransaction = {
+  id: string;
+  driverId: string;
+  vehicleId: string;
+  driver?: Driver;
+  vehicle?: Vehicle;
+  fromDate: string;
+  toDate: string;
+  amountGiven: number;
+  amountGivenDate: string;
+  paymentMode: PaymentMode;
+  remark: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type SparePart = {
   id: string;
   partName: string;
+  company?: "JAY_ROADWAYS" | "JAY_INFRA";
   providerName: string;
   purchaseDate: string;
   amount: number;

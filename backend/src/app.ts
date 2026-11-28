@@ -7,6 +7,8 @@ import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
 import authRoutes from "./routes/auth.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
+import driverRoutes from "./routes/driver.routes";
+import driverTransactionRoutes from "./routes/driverTransaction.routes";
 import historyRoutes from "./routes/history.routes";
 import partyRoutes from "./routes/party.routes";
 import sparePartRoutes from "./routes/sparePart.routes";
@@ -45,6 +47,8 @@ app.use("/api/transactions", transactionRoutes);
 app.use("/api/spare-parts", sparePartRoutes);
 app.use("/api/history", historyRoutes);
 app.use("/api/dashboard", dashboardRoutes);
+app.use("/api/drivers", driverRoutes);
+app.use("/api/driver-transactions", driverTransactionRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

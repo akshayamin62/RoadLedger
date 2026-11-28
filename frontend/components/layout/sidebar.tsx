@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import {
   ClipboardList,
   History,
+  IdCard,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -22,6 +23,7 @@ const NAV = [
   { href: "/vehicles", label: "Add Vehicle", icon: Truck },
   { href: "/parties", label: "Add Parties", icon: Users },
   { href: "/transactions", label: "Transactions", icon: ClipboardList },
+  { href: "/drivers", label: "Driver", icon: IdCard },
   { href: "/spare-parts", label: "Spare Parts", icon: Wrench },
   { href: "/history", label: "History", icon: History },
 ];

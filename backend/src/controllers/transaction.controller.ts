@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import mongoose from "mongoose";
 import { Party } from "../models/Party";
-import { Counter, nextSequence } from "../models/Counter";
+import { Counter } from "../models/Counter";
 import { Transaction, type PaymentMode } from "../models/Transaction";
 import { Vehicle } from "../models/Vehicle";
 import { logActivity } from "../services/activity.service";
@@ -13,6 +13,12 @@ import { BadRequestError, ConflictError, NotFoundError } from "../utils/httpErro
 import { rupeesToPaise } from "../utils/money";
 import { escapeRegex, parsePagination } from "../utils/pagination";
 import { serializeTransaction } from "../utils/serialize";
+import {
+  allocateTransactionSerial,
+  assertTransactionSerialAvailable,
+  parseTransactionSerial,
+  syncTransactionCounter,
+} from "../utils/transactionSerial";
 import { billLabel, populatedVehicles, resolveVehicleIds } from "../utils/transactionVehicles";
 
 async function assertOwnedVehicles(userId: string, vehicleIds: string[]) {
@@ -47,6 +53,7 @@ export const createTransaction = asyncHandler(async (req: Request, res: Response
   const body = req.body as {
     vehicleIds?: string[];
     vehicleId?: string;
+    serialNumber?: number;
     partyId: string;
     fromDate: Date;
     toDate: Date;
@@ -67,7 +74,7 @@ export const createTransaction = asyncHandler(async (req: Request, res: Response
   const billAmountPaise = rupeesToPaise(body.billAmount);
   const place = (body.place ?? "").trim();
 
-  const serialNumber = await nextSequence(`transaction:${userId}`);
+  const serialNumber = await allocateTransactionSerial(userId, body.serialNumber);
 
   const tx = await Transaction.create({
     userId,
@@ -173,6 +180,7 @@ export const updateTransaction = asyncHandler(async (req: Request, res: Response
   if (!tx) throw new NotFoundError("Transaction not found");
 
   const body = req.body as {
+    serialNumber?: number;
     vehicleIds?: string[];
     vehicleId?: string;
     partyId?: string;
@@ -182,6 +190,15 @@ export const updateTransaction = asyncHandler(async (req: Request, res: Response
     place?: string;
     billAmount?: number;
   };
+
+  if (body.serialNumber !== undefined) {
+    const serial = parseTransactionSerial(body.serialNumber);
+    if (serial !== tx.serialNumber) {
+      await assertTransactionSerialAvailable(userId, serial, tx.id);
+      tx.serialNumber = serial;
+      await syncTransactionCounter(userId, serial);
+    }
+  }
 
   const nextVehicleIds = resolveVehicleIds(body);
   if (nextVehicleIds.length) {

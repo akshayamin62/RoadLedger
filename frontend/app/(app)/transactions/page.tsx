@@ -97,7 +97,7 @@ export default function TransactionsPage() {
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [viewing, setViewing] = useState<Transaction | null>(null);
   const [form, setForm] = useState(emptyTx);
-  const [serial, setSerial] = useState<number | null>(null);
+  const [serialInput, setSerialInput] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<Transaction | null>(null);
@@ -147,13 +147,13 @@ export default function TransactionsPage() {
     setForm(emptyTx);
     setErrors({});
     const res = await api<{ serialNumber: number }>("/api/transactions/next-serial");
-    setSerial(res.data.serialNumber);
+    setSerialInput(String(res.data.serialNumber));
     setOpen(true);
   };
 
   const openEdit = (tx: Transaction) => {
     setEditing(tx);
-    setSerial(tx.serialNumber);
+    setSerialInput(String(tx.serialNumber));
     setForm({
       vehicleIds: tx.vehicleIds?.length ? tx.vehicleIds : [tx.vehicleId],
       partyId: tx.partyId,
@@ -170,6 +170,10 @@ export default function TransactionsPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const next: Record<string, string> = {};
+    const serial = Number(serialInput);
+    if (!serialInput.trim() || !Number.isInteger(serial) || serial < 1) {
+      next.serialNumber = "Enter a valid serial number";
+    }
     if (!form.vehicleIds.length) next.vehicleIds = "Select at least one vehicle";
     if (!form.partyId) next.partyId = "Select a party";
     if (!Number(form.billAmount) || Number(form.billAmount) <= 0) next.billAmount = "Bill amount must be greater than zero";
@@ -183,6 +187,7 @@ export default function TransactionsPage() {
         await api(`/api/transactions/${editing.id}`, {
           method: "PUT",
           body: JSON.stringify({
+            serialNumber: Number(serialInput),
             vehicleIds: form.vehicleIds,
             partyId: form.partyId,
             fromDate: form.fromDate,
@@ -197,6 +202,7 @@ export default function TransactionsPage() {
         await api("/api/transactions", {
           method: "POST",
           body: JSON.stringify({
+            serialNumber: Number(serialInput),
             vehicleIds: form.vehicleIds,
             partyId: form.partyId,
             fromDate: form.fromDate,
@@ -557,8 +563,14 @@ export default function TransactionsPage() {
 
       <Dialog open={open} title={editing ? "Edit transaction" : "Add transaction"} onClose={() => setOpen(false)} className="max-w-3xl">
         <form onSubmit={submit} className="grid gap-4 md:grid-cols-2">
-          <Field label="Serial number">
-            <Input readOnly value={serial ?? "Auto"} />
+          <Field label="Serial number" required error={errors.serialNumber}>
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              value={serialInput}
+              onChange={(e) => setSerialInput(e.target.value)}
+            />
           </Field>
           <Field label="Bill number (optional)" error={errors.billNumber}>
             <Input value={form.billNumber} onChange={(e) => setForm({ ...form, billNumber: e.target.value })} />

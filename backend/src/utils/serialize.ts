@@ -1,4 +1,6 @@
 import type { ActivityLogDocument } from "../models/ActivityLog";
+import type { DriverDocument } from "../models/Driver";
+import type { DriverTransactionDocument } from "../models/DriverTransaction";
 import type { PartyDocument } from "../models/Party";
 import type { SparePartDocument } from "../models/SparePart";
 import type { TransactionDocument } from "../models/Transaction";
@@ -44,6 +46,42 @@ function isVehicle(value: unknown): value is VehicleDocument {
 
 function isParty(value: unknown): value is PartyDocument {
   return Boolean(value && typeof value === "object" && "gstNumber" in value);
+}
+
+function isDriver(value: unknown): value is DriverDocument {
+  return Boolean(value && typeof value === "object" && "mobileNumber" in value);
+}
+
+export function serializeDriver(driver: DriverDocument) {
+  return {
+    id: driver.id,
+    name: driver.name,
+    mobileNumber: driver.mobileNumber,
+    createdAt: driver.createdAt,
+    updatedAt: driver.updatedAt,
+  };
+}
+
+export function serializeDriverTransaction(record: DriverTransactionDocument) {
+  const driver = isDriver(record.driverId) ? record.driverId : null;
+  const vehicle = isVehicle(record.vehicleId) ? record.vehicleId : null;
+
+  return {
+    id: record.id,
+    driverId: driver ? driver.id : record.driverId.toString(),
+    vehicleId: vehicle ? vehicle.id : record.vehicleId.toString(),
+    driver: driver ? serializeDriver(driver) : undefined,
+    vehicle: vehicle ? serializeVehicle(vehicle) : undefined,
+    fromDate: record.fromDate,
+    toDate: record.toDate,
+    amountGiven: paiseToRupees(record.amountGivenPaise),
+    amountGivenPaise: record.amountGivenPaise,
+    amountGivenDate: record.amountGivenDate,
+    paymentMode: record.paymentMode,
+    remark: record.remark ?? "",
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  };
 }
 
 export function serializeTransaction(tx: TransactionDocument) {
@@ -96,7 +134,8 @@ export function serializeSparePart(part: SparePartDocument) {
 
   return {
     id: part.id,
-    partName: part.partName,
+    partName: part.partName ?? "",
+    company: part.company,
     providerName: part.providerName,
     purchaseDate: part.purchaseDate,
     amount: paiseToRupees(part.amountPaise),
