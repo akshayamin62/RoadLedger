@@ -378,7 +378,7 @@ export default function SparePartsPage() {
               <thead className="text-left text-slate-500">
                 <tr>
                   <th className="pb-3">Part Name/Bill no.</th>
-                  <th className="pb-3">Company</th>
+                  <th className="pb-3">Payment from</th>
                   <th className="pb-3">Party name</th>
                   <th className="pb-3">Purchase date</th>
                   <th className="pb-3">Bill amount</th>
@@ -446,9 +446,9 @@ export default function SparePartsPage() {
           <Field label="Part Name/Bill no." error={errors.partName}>
             <Input value={form.partName} onChange={(e) => setForm({ ...form, partName: e.target.value })} />
           </Field>
-          <Field label="Company">
+          <Field label="Payment from">
             <Select value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value as typeof form.company })}>
-              <option value="">Select company (optional)</option>
+              <option value="">Select payment from (optional)</option>
               <option value="JAY_ROADWAYS">Jay Roadways (JR)</option>
               <option value="JAY_INFRA">Jay Infra (JI)</option>
             </Select>
@@ -497,7 +497,7 @@ export default function SparePartsPage() {
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2 text-sm">
               <p><span className="text-slate-500">Part Name/Bill no.:</span> {viewing.partName?.trim() || "—"}</p>
-              <p><span className="text-slate-500">Company:</span> {viewing.company ? companyLabel(viewing.company) : "—"}</p>
+              <p><span className="text-slate-500">Payment from:</span> {viewing.company ? companyLabel(viewing.company) : "—"}</p>
               <p><span className="text-slate-500">Party name:</span> {viewing.providerName}</p>
               <p><span className="text-slate-500">Purchase date:</span> {formatDate(viewing.purchaseDate)}</p>
               <p><span className="text-slate-500">Status:</span> <StatusBadge status={viewing.paymentStatus} /></p>
