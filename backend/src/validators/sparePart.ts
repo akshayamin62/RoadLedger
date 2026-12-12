@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { COMPANIES } from "../models/Party";
 import { PAYMENT_MODES, PAYMENT_STATUSES } from "../models/Transaction";
-import { optionalRupeeAmountSchema, rupeeAmountSchema } from "./common";
+import { objectIdSchema, optionalRupeeAmountSchema, rupeeAmountSchema } from "./common";
+import { remarkSchema } from "./driverTransaction";
 
 export const optionalPartNameSchema = z
   .union([z.string(), z.undefined(), z.null()])
@@ -12,6 +13,8 @@ export const sparePartBodySchema = z
   .object({
     partName: optionalPartNameSchema.optional().default(""),
     company: z.enum(COMPANIES).optional(),
+    vehicleId: z.union([objectIdSchema, z.literal("")]).optional(),
+    remark: remarkSchema.optional().default(""),
     providerName: z.string().trim().min(1).max(120),
     purchaseDate: z.coerce.date(),
     amount: rupeeAmountSchema,
@@ -49,6 +52,8 @@ export const sparePartBodySchema = z
 export const updateSparePartSchema = z.object({
   partName: optionalPartNameSchema.optional(),
   company: z.union([z.enum(COMPANIES), z.literal("")]).optional(),
+  vehicleId: z.union([objectIdSchema, z.literal("")]).optional(),
+  remark: remarkSchema.optional(),
   providerName: z.string().trim().min(1).max(120),
   purchaseDate: z.coerce.date(),
   amount: rupeeAmountSchema,

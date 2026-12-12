@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { DriverTransaction } from "../models/DriverTransaction";
+import { SparePart } from "../models/SparePart";
 import { Transaction } from "../models/Transaction";
 import { Vehicle } from "../models/Vehicle";
 import { logActivity } from "../services/activity.service";
@@ -89,12 +90,13 @@ export const deleteVehicle = asyncHandler(async (req: Request, res: Response) =>
   const vehicle = await Vehicle.findOne({ _id: req.params.id, userId });
   if (!vehicle) throw new NotFoundError("Vehicle not found");
 
-  const [inTransactions, inDriverPayments] = await Promise.all([
+  const [inTransactions, inDriverPayments, inSpareParts] = await Promise.all([
     Transaction.exists({ userId, $or: [{ vehicleId: vehicle._id }, { vehicleIds: vehicle._id }] }),
     DriverTransaction.exists({ userId, vehicleId: vehicle._id }),
+    SparePart.exists({ userId, vehicleId: vehicle._id }),
   ]);
-  if (inTransactions || inDriverPayments) {
-    throw new ConflictError("Cannot delete a vehicle used in billing or driver payments");
+  if (inTransactions || inDriverPayments || inSpareParts) {
+    throw new ConflictError("Cannot delete a vehicle used in billing, spare parts, or driver payments");
   }
 
   await vehicle.deleteOne();

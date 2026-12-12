@@ -10,11 +10,14 @@ import { serializeDriver } from "../utils/serialize";
 
 export const createDriver = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.auth!.userId;
-  const { name, mobileNumber } = req.body as { name: string; mobileNumber: string };
-  const duplicate = await Driver.findOne({ userId, mobileNumber });
-  if (duplicate) throw new ConflictError("A driver with this mobile number already exists");
+  const { name, mobileNumber } = req.body as { name: string; mobileNumber?: string };
+  const mobile = (mobileNumber ?? "").trim();
+  if (mobile) {
+    const duplicate = await Driver.findOne({ userId, mobileNumber: mobile });
+    if (duplicate) throw new ConflictError("A driver with this mobile number already exists");
+  }
 
-  const driver = await Driver.create({ userId, name, mobileNumber });
+  const driver = await Driver.create({ userId, name, mobileNumber: mobile });
   await logActivity({
     userId,
     action: "CREATED",
@@ -53,17 +56,19 @@ export const updateDriver = asyncHandler(async (req: Request, res: Response) => 
   const userId = req.auth!.userId;
   const driver = await Driver.findOne({ _id: req.params.id, userId });
   if (!driver) throw new NotFoundError("Driver not found");
-  const { name, mobileNumber } = req.body as { name: string; mobileNumber: string };
-
-  const duplicate = await Driver.findOne({
-    userId,
-    mobileNumber,
-    _id: { $ne: driver._id },
-  });
-  if (duplicate) throw new ConflictError("A driver with this mobile number already exists");
+  const { name, mobileNumber } = req.body as { name: string; mobileNumber?: string };
+  const mobile = (mobileNumber ?? "").trim();
+  if (mobile) {
+    const duplicate = await Driver.findOne({
+      userId,
+      mobileNumber: mobile,
+      _id: { $ne: driver._id },
+    });
+    if (duplicate) throw new ConflictError("A driver with this mobile number already exists");
+  }
 
   driver.name = name;
-  driver.mobileNumber = mobileNumber;
+  driver.mobileNumber = mobile;
   await driver.save();
   await logActivity({
     userId,

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import type { Company } from "../models/Party";
 import { SparePart } from "../models/SparePart";
 import type { PaymentMode } from "../models/Transaction";
+import { Vehicle } from "../models/Vehicle";
 import { logActivity } from "../services/activity.service";
 import { applySparePaymentTotals, emptyPaymentModeBreakdown } from "../services/payment.service";
 import { success } from "../utils/apiResponse";
@@ -13,11 +14,23 @@ import { rupeesToPaise } from "../utils/money";
 import { escapeRegex, parsePagination } from "../utils/pagination";
 import { serializeSparePart } from "../utils/serialize";
 
+function sparePopulate() {
+  return [{ path: "vehicleId", select: "vehicleType registrationNumber createdAt updatedAt" }];
+}
+
+async function assertOwnedVehicle(userId: string, vehicleId?: string) {
+  if (!vehicleId) return;
+  const vehicle = await Vehicle.findOne({ _id: vehicleId, userId });
+  if (!vehicle) throw new BadRequestError("Selected vehicle is invalid");
+}
+
 export const createSparePart = asyncHandler(async (req: Request, res: Response) => {
   const userId = req.auth!.userId;
   const {
     partName,
     company,
+    vehicleId,
+    remark,
     providerName,
     purchaseDate,
     amount,
@@ -27,6 +40,8 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
   } = req.body as {
     partName?: string;
     company?: Company;
+    vehicleId?: string;
+    remark?: string;
     providerName: string;
     purchaseDate: Date;
     amount: number;
@@ -34,6 +49,9 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
     paymentReceivedAmount?: number;
     paymentMode?: PaymentMode;
   };
+
+  const selectedVehicleId = vehicleId || undefined;
+  await assertOwnedVehicle(userId, selectedVehicleId);
 
   const amountPaise = rupeesToPaise(amount);
   const initialPaymentPaise = rupeesToPaise(paymentReceivedAmount ?? 0);
@@ -53,6 +71,8 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
     userId,
     partName: (partName ?? "").trim(),
     ...(company ? { company } : {}),
+    ...(selectedVehicleId ? { vehicleId: selectedVehicleId } : {}),
+    remark: (remark ?? "").trim(),
     providerName,
     purchaseDate,
     amountPaise,
@@ -63,6 +83,7 @@ export const createSparePart = asyncHandler(async (req: Request, res: Response) 
   });
   applySparePaymentTotals(part);
   await part.save();
+  await part.populate(sparePopulate());
 
   await logActivity({
     userId,
@@ -93,7 +114,13 @@ export const listSpareParts = asyncHandler(async (req: Request, res: Response) =
 
   if (query.search) {
     const regex = new RegExp(escapeRegex(query.search), "i");
-    filter.$or = [{ partName: regex }, { providerName: regex }];
+    const vehicles = await Vehicle.find({ userId, registrationNumber: regex }).select("_id");
+    filter.$or = [
+      { partName: regex },
+      { providerName: regex },
+      { remark: regex },
+      { vehicleId: { $in: vehicles.map((vehicle) => vehicle._id) } },
+    ];
   }
   if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
   if (query.fromDate || query.toDate) {
@@ -120,7 +147,7 @@ export const listSpareParts = asyncHandler(async (req: Request, res: Response) =
   };
 
   const [items, total, totals] = await Promise.all([
-    SparePart.find(filter).sort(sort).skip(skip).limit(limit),
+    SparePart.find(filter).populate(sparePopulate()).sort(sort).skip(skip).limit(limit),
     SparePart.countDocuments(filter),
     SparePart.aggregate([
       { $match: filter },
@@ -203,7 +230,7 @@ export const listSpareParts = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const getSparePart = asyncHandler(async (req: Request, res: Response) => {
-  const part = await SparePart.findOne({ _id: req.params.id, userId: req.auth!.userId });
+  const part = await SparePart.findOne({ _id: req.params.id, userId: req.auth!.userId }).populate(sparePopulate());
   if (!part) throw new NotFoundError("Spare part record not found");
   return success(res, serializeSparePart(part));
 });
@@ -212,9 +239,11 @@ export const updateSparePart = asyncHandler(async (req: Request, res: Response) 
   const userId = req.auth!.userId;
   const part = await SparePart.findOne({ _id: req.params.id, userId });
   if (!part) throw new NotFoundError("Spare part record not found");
-  const { partName, company, providerName, purchaseDate, amount } = req.body as {
+  const { partName, company, vehicleId, remark, providerName, purchaseDate, amount } = req.body as {
     partName?: string;
     company?: Company | "";
+    vehicleId?: string;
+    remark?: string;
     providerName: string;
     purchaseDate: Date;
     amount: number;
@@ -227,11 +256,20 @@ export const updateSparePart = asyncHandler(async (req: Request, res: Response) 
   if (company !== undefined) {
     part.company = company || undefined;
   }
+  if (vehicleId !== undefined) {
+    const selectedVehicleId = vehicleId || undefined;
+    await assertOwnedVehicle(userId, selectedVehicleId);
+    part.vehicleId = selectedVehicleId
+      ? new mongoose.Types.ObjectId(selectedVehicleId)
+      : undefined;
+  }
+  if (remark !== undefined) part.remark = remark.trim();
   part.providerName = providerName;
   part.purchaseDate = purchaseDate;
   part.amountPaise = amountPaise;
   applySparePaymentTotals(part);
   await part.save();
+  await part.populate(sparePopulate());
   await logActivity({
     userId,
     action: "UPDATED",

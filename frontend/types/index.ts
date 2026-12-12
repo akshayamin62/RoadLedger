@@ -91,6 +91,9 @@ export type SparePart = {
   id: string;
   partName: string;
   company?: "JAY_ROADWAYS" | "JAY_INFRA";
+  vehicleId?: string;
+  vehicle?: Vehicle;
+  remark?: string;
   providerName: string;
   purchaseDate: string;
   amount: number;

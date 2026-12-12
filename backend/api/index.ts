@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import app from "../src/app";
 import { connectDatabase } from "../src/config/db";
+import { migrateDriverMobileIndex } from "../src/scripts/migrateDriverMobileIndex";
 import { migratePartyGstIndex } from "../src/scripts/migratePartyGstIndex";
 import { migrateSparePartPayments } from "../src/scripts/migrateSparePayments";
 import { migrateTransactionBillIndex } from "../src/scripts/migrateTransactionBillIndex";
@@ -18,6 +19,7 @@ async function ensureReady() {
       await connectDatabase();
       try {
         await migratePartyGstIndex();
+        await migrateDriverMobileIndex();
         await migrateSparePartPayments();
         await migrateTransactionVehicles();
         await migrateTransactionBillIndex();

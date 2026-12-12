@@ -100,7 +100,7 @@ export default function DriversPage() {
     const next: Record<string, string> = {};
     if (driverForm.name.trim().length < 2) next.name = "Name is required";
     const mobile = driverForm.mobileNumber.trim();
-    if (!MOBILE_REGEX.test(mobile)) next.mobileNumber = "Enter a valid 10-digit mobile number";
+    if (mobile && !MOBILE_REGEX.test(mobile)) next.mobileNumber = "Enter a valid 10-digit mobile number";
     setDriverErrors(next);
     if (Object.keys(next).length) return;
 
@@ -205,7 +205,7 @@ export default function DriversPage() {
                 {driverRows.map((row) => (
                   <tr key={row.id} className="border-t border-slate-100">
                     <td className="py-3 font-medium text-navy">{row.name}</td>
-                    <td>{row.mobileNumber}</td>
+                    <td>{row.mobileNumber?.trim() || "—"}</td>
                     <td className="text-right">
                       <Button
                         size="icon"
@@ -294,7 +294,7 @@ export default function DriversPage() {
                   <tr key={row.id} className="border-t border-slate-100">
                     <td className="py-3">
                       <div className="font-medium text-navy">{row.driver?.name}</div>
-                      <div className="text-xs text-slate-400">{row.driver?.mobileNumber}</div>
+                      <div className="text-xs text-slate-400">{row.driver?.mobileNumber?.trim() || "—"}</div>
                     </td>
                     <td>{row.vehicle?.registrationNumber}</td>
                     <td>
@@ -346,7 +346,7 @@ export default function DriversPage() {
           <Field label="Name" required error={driverErrors.name}>
             <Input value={driverForm.name} onChange={(e) => setDriverForm({ ...driverForm, name: e.target.value })} />
           </Field>
-          <Field label="Mobile number" required error={driverErrors.mobileNumber}>
+          <Field label="Mobile number" error={driverErrors.mobileNumber}>
             <Input
               inputMode="numeric"
               maxLength={10}
@@ -377,7 +377,7 @@ export default function DriversPage() {
               <option value="">Select driver</option>
               {allDrivers.map((d) => (
                 <option key={d.id} value={d.id}>
-                  {d.name} · {d.mobileNumber}
+                  {d.name}{d.mobileNumber?.trim() ? ` · ${d.mobileNumber}` : ""}
                 </option>
               ))}
             </Select>

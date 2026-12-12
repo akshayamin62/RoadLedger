@@ -12,7 +12,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Select } from "@/components/ui/select";
 import { companyLabel, exportCsv, formatDate, formatINR, toInputDate, todayIso } from "@/lib/utils";
 import { ApiError, api, qs } from "@/services/api";
-import type { ApiList, PaymentMode, SparePart } from "@/types";
+import type { ApiList, PaymentMode, SparePart, Vehicle } from "@/types";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -35,6 +35,8 @@ import {
 const emptyForm = {
   partName: "",
   company: "" as "" | "JAY_ROADWAYS" | "JAY_INFRA",
+  vehicleId: "",
+  remark: "",
   providerName: "",
   purchaseDate: todayIso(),
   amount: "",
@@ -83,6 +85,13 @@ export default function SparePartsPage() {
     paymentMode: "NEFT" as PaymentMode,
   });
   const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+
+  useEffect(() => {
+    void api<Vehicle[]>(`/api/vehicles${qs({ limit: 500 })}`)
+      .then((res) => setVehicles(res.data))
+      .catch((error) => toast.error(error.message));
+  }, []);
 
   const load = async () => {
     const res = await api<SparePart[]>(`/api/spare-parts${qs({ ...filters, limit: 10 })}`);
@@ -129,6 +138,8 @@ export default function SparePartsPage() {
           body: JSON.stringify({
             partName: form.partName.trim(),
             company: form.company || undefined,
+            vehicleId: form.vehicleId || "",
+            remark: form.remark.trim(),
             providerName: form.providerName,
             purchaseDate: form.purchaseDate,
             amount: Number(form.amount),
@@ -141,6 +152,8 @@ export default function SparePartsPage() {
           body: JSON.stringify({
             partName: form.partName.trim(),
             company: form.company || undefined,
+            vehicleId: form.vehicleId || "",
+            remark: form.remark.trim(),
             providerName: form.providerName,
             purchaseDate: form.purchaseDate,
             amount: Number(form.amount),
@@ -203,6 +216,8 @@ export default function SparePartsPage() {
         rows.push({
           partName: row.partName,
           partyName: row.providerName,
+          vehicle: row.vehicle?.registrationNumber ?? "",
+          remark: row.remark ?? "",
           purchaseDate: formatDate(row.purchaseDate),
           billAmount: row.amount,
           paymentAmount: 0,
@@ -217,6 +232,8 @@ export default function SparePartsPage() {
           rows.push({
             partName: row.partName,
             partyName: row.providerName,
+            vehicle: row.vehicle?.registrationNumber ?? "",
+            remark: row.remark ?? "",
             purchaseDate: formatDate(row.purchaseDate),
             billAmount: row.amount,
             paymentAmount: payment.amount,
@@ -380,6 +397,8 @@ export default function SparePartsPage() {
                   <th className="pb-3">Part Name/Bill no.</th>
                   <th className="pb-3">Payment from</th>
                   <th className="pb-3">Party name</th>
+                  <th className="pb-3">Vehicle</th>
+                  <th className="pb-3">Remark</th>
                   <th className="pb-3">Purchase date</th>
                   <th className="pb-3">Bill amount</th>
                   <th className="pb-3">Paid</th>
@@ -394,6 +413,8 @@ export default function SparePartsPage() {
                     <td className="py-3 font-medium text-navy">{row.partName?.trim() || "—"}</td>
                     <td>{row.company ? companyLabel(row.company) : "—"}</td>
                     <td>{row.providerName}</td>
+                    <td>{row.vehicle?.registrationNumber ?? "—"}</td>
+                    <td className="max-w-[180px] truncate">{row.remark?.trim() || "—"}</td>
                     <td>{formatDate(row.purchaseDate)}</td>
                     <td>{formatINR(row.amount)}</td>
                     <td className="text-emerald-700">{formatINR(row.totalPaidAmount)}</td>
@@ -413,6 +434,8 @@ export default function SparePartsPage() {
                           setForm({
                             partName: row.partName,
                             company: row.company ?? "",
+                            vehicleId: row.vehicleId ?? row.vehicle?.id ?? "",
+                            remark: row.remark ?? "",
                             providerName: row.providerName,
                             purchaseDate: toInputDate(row.purchaseDate),
                             amount: String(row.amount),
@@ -453,6 +476,16 @@ export default function SparePartsPage() {
               <option value="JAY_INFRA">Jay Infra (JI)</option>
             </Select>
           </Field>
+          <Field label="Vehicle">
+            <Select value={form.vehicleId} onChange={(e) => setForm({ ...form, vehicleId: e.target.value })}>
+              <option value="">Select vehicle (optional)</option>
+              {vehicles.map((vehicle) => (
+                <option key={vehicle.id} value={vehicle.id}>
+                  {vehicle.registrationNumber} · {vehicle.vehicleType}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Party name" required error={errors.providerName}>
             <Input value={form.providerName} onChange={(e) => setForm({ ...form, providerName: e.target.value })} />
           </Field>
@@ -462,6 +495,17 @@ export default function SparePartsPage() {
           <Field label="Bill amount" required error={errors.amount}>
             <Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
           </Field>
+          <div className="md:col-span-2">
+            <Field label="Remark">
+              <textarea
+                rows={3}
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-navy"
+                value={form.remark}
+                onChange={(e) => setForm({ ...form, remark: e.target.value })}
+                placeholder="Optional notes"
+              />
+            </Field>
+          </div>
           {!editing ? (
             <>
               <Field label="Payment amount" error={errors.paymentReceivedAmount}>
@@ -499,6 +543,8 @@ export default function SparePartsPage() {
               <p><span className="text-slate-500">Part Name/Bill no.:</span> {viewing.partName?.trim() || "—"}</p>
               <p><span className="text-slate-500">Payment from:</span> {viewing.company ? companyLabel(viewing.company) : "—"}</p>
               <p><span className="text-slate-500">Party name:</span> {viewing.providerName}</p>
+              <p><span className="text-slate-500">Vehicle:</span> {viewing.vehicle?.registrationNumber ?? "—"}</p>
+              <p className="sm:col-span-2"><span className="text-slate-500">Remark:</span> {viewing.remark?.trim() || "—"}</p>
               <p><span className="text-slate-500">Purchase date:</span> {formatDate(viewing.purchaseDate)}</p>
               <p><span className="text-slate-500">Status:</span> <StatusBadge status={viewing.paymentStatus} /></p>
               <p><span className="text-slate-500">Bill amount:</span> {formatINR(viewing.amount)}</p>

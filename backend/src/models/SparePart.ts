@@ -11,6 +11,8 @@ export interface SparePartDocument extends mongoose.Document {
   userId: Types.ObjectId;
   partName: string;
   company?: Company;
+  vehicleId?: Types.ObjectId;
+  remark: string;
   providerName: string;
   purchaseDate: Date;
   amountPaise: number;
@@ -27,6 +29,8 @@ const sparePartSchema = new Schema<SparePartDocument>(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     partName: { type: String, required: false, trim: true, default: "" },
     company: { type: String, enum: COMPANIES, required: false },
+    vehicleId: { type: Schema.Types.ObjectId, ref: "Vehicle", required: false },
+    remark: { type: String, required: false, trim: true, default: "" },
     providerName: { type: String, required: true, trim: true },
     purchaseDate: { type: Date, required: true },
     amountPaise: { type: Number, required: true, min: 1 },
@@ -41,6 +45,7 @@ const sparePartSchema = new Schema<SparePartDocument>(
 sparePartSchema.index({ userId: 1, purchaseDate: 1 });
 sparePartSchema.index({ userId: 1, partName: 1 });
 sparePartSchema.index({ userId: 1, providerName: 1 });
+sparePartSchema.index({ userId: 1, vehicleId: 1 });
 sparePartSchema.index({ userId: 1, paymentStatus: 1 });
 sparePartSchema.index({ userId: 1, "payments.receivedDate": 1 });
 
